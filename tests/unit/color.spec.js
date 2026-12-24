@@ -113,3 +113,65 @@ describe('color', function () {
     ]);
   });
 });
+
+describe('fill color of a page', () => {
+  let doc;
+
+  // the colors set while the callback draws
+  const colorsOf = (draw) => {
+    const colors = [];
+    const addContent = doc.addContent;
+    doc.addContent = function (data) {
+      if (/ scn$/i.test(data)) colors.push(data);
+      return addContent.call(this, data);
+    };
+    draw();
+    doc.addContent = addContent;
+    return colors;
+  };
+
+  beforeEach(() => {
+    doc = new PDFDocument({ bufferPages: true });
+  });
+
+  test.each(['underline', 'strike'])(
+    '%s is black when only a stroke color was set',
+    (decoration) => {
+      doc.strokeColor('red');
+      const colors = colorsOf(() => doc.text('text', { [decoration]: true }));
+      expect(colors).toEqual(['0 0 0 SCN']);
+    },
+  );
+
+  test('underline does not take the color of the previous page', () => {
+    doc.fillColor('red').addPage();
+    const colors = colorsOf(() => doc.text('text', { underline: true }));
+    expect(colors).toEqual(['0 0 0 SCN']);
+  });
+
+  test('wrapped text does not take the color of an earlier page', () => {
+    doc.fillColor('red').addPage();
+    const colors = colorsOf(() => doc.text('one\ntwo', 72, 700));
+    expect(doc.bufferedPageRange().count).toBe(3);
+    expect(colors).toEqual([]);
+  });
+
+  test.each([
+    ['blue', '0 0 1 scn'],
+    [null, '0 0 0 scn'],
+  ])('text in %s keeps it when a listener sets another', (color, expected) => {
+    if (color) doc.fillColor(color);
+    doc.on('pageAdded', () => doc.fillColor('red'));
+    const colors = colorsOf(() => doc.text('one\ntwo', 72, 700));
+    expect(colors).toEqual(['1 0 0 scn', expected]);
+  });
+
+  test('switchToPage() goes back to the color of that page', () => {
+    doc.fillColor('red').addPage().fillColor('blue').switchToPage(0);
+    let colors = colorsOf(() => doc.text('text', { underline: true }));
+    expect(colors).toEqual(['1 0 0 SCN']);
+    doc.switchToPage(1);
+    colors = colorsOf(() => doc.text('text', { underline: true }));
+    expect(colors).toEqual(['0 0 1 SCN']);
+  });
+});
