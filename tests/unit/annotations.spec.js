@@ -123,6 +123,52 @@ describe('Annotations', () => {
     });
   });
 
+  describe('named destination under a transformation matrix', () => {
+    test('of text follows translate() and scale()', () => {
+      const docData = logData(document);
+      document.translate(0, 300).scale(0.5);
+      document.text('Target', 20, 10, { destination: 'target' });
+      document.end();
+
+      // y is 300 + 10 / 2 from the top of the 792 points high page
+      expect(docData.join('\n')).toContain('/XYZ 10 487 null]');
+    });
+
+    test('of an image follows translate()', () => {
+      const docData = logData(document);
+      document.translate(50, 300);
+      document.image('./tests/images/bee.png', 20, 10, {
+        destination: 'target',
+      });
+      document.end();
+
+      expect(docData.join('\n')).toContain('/XYZ 70 482 null]');
+    });
+
+    test('points to the corner a link at the same place starts at', () => {
+      const docData = logData(document);
+      document.rotate(90, { origin: [100, 100] });
+      document.addNamedDestination('target', 'XYZ', 100, 80, null);
+      document.link(100, 80, 60, 20, 'http://www.example.com');
+      document.end();
+
+      // rotated clockwise, the top left corner becomes the top right one
+      expect(docData.join('\n')).toContain('/XYZ 120 692 null]');
+      expect(docData.join('\n')).toContain('/Rect [100 632 120 692]');
+    });
+
+    test('keeps a null left or top', () => {
+      const docData = logData(document);
+      document.translate(50, 300);
+      document.addNamedDestination('a', 'XYZ', null, 10, null);
+      document.addNamedDestination('b', 'XYZ', 20, null, null);
+      document.end();
+
+      expect(docData.join('\n')).toContain('/XYZ null 482 null]');
+      expect(docData.join('\n')).toContain('/XYZ 70 null null]');
+    });
+  });
+
   describe('lineAnnotation', () => {
     test.each([
       [
